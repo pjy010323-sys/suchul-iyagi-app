@@ -927,7 +927,7 @@
   window.askConfirm = function (m) { return show(m, true); };
 })();
 </script>
-<meta name="app-build" content="20261201101225">
+<meta name="app-build" content="20261222175113">
 <script>
 // 2026-10-22: 휴대폰 웹앱은 백그라운드에 살아 있어서 다시 열어도 예전 화면을 그대로 보여줌
 // → 화면에 돌아올 때·10분마다 서버의 index.html 버전(app-build)을 확인하고, 바뀌었으면 위쪽에 "업데이트" 띠를 띄움.
@@ -9337,10 +9337,10 @@
     function uidL() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
     function digits(p) { return String(p || '').replace(/\D/g, ''); }
     function normPhone(raw) { var s = String(raw || '').trim(); if (/^\d+$/.test(s)) { if (s.length === 11) return s.slice(0, 3) + '-' + s.slice(3, 7) + '-' + s.slice(7); if (s.length === 10) return s.slice(0, 3) + '-' + s.slice(3, 6) + '-' + s.slice(6); } return s; }
-    function toast(m) { var t = $('ldbToast'); t.textContent = m; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove('show'); }, 1500); }
+    function toast(m, ms) { var t = $('ldbToast'); t.textContent = m; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove('show'); }, ms || 1500); }
     function flash(m) { var f = $('ldbFlash'); f.textContent = m; clearTimeout(flash._t); flash._t = setTimeout(function () { f.textContent = ''; }, 2500); }
-    function copy(text, msg) {
-      var done = function () { toast(msg || '복사됐어요'); };
+    function copy(text, msg, ms) {
+      var done = function () { toast(msg || '복사됐어요', ms); };
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
       function fallback() { var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (e) { alert('복사에 실패했어요'); } document.body.removeChild(ta); }
     }
@@ -9699,6 +9699,62 @@
     }
     function send2(r) { var t = sendOf(r); return [t.contract || 'KS 전자계약서 작성 완료했습니다', '계좌번호 : ' + (t.account || ''), '계약금 ' + won(t.deposit) + ' 송금 부탁드립니다'].join('\n\n'); }
 
+    // ---------- 📋 계약 양식 (2026-12-22 사용자 양식 23칸: 스펙·송금 요청·탁송에 적은 것으로 자동 채움) ----------
+    function formChannel(r) {
+      var c = String(r.channel || '').trim();
+      if (/^\((스펙|직접입력|채널 미확인)\)$/.test(c)) c = '';
+      var ad = /^(KS|국민|H)(중고차)?(수출|오픈)$/.exec(c) || /^(KS|국민|H)중고차/.exec(c), base = ad ? ad[1] : /카버스|car-?verse/i.test(c) ? '카버스' : c;
+      if (r.ks) return (base || siteName(r.ks.site)) + ' 키워드';
+      return isOpen(r) ? (base ? base + ' 오픈' : '오픈') : base;
+    }
+    // 금액(만원) 숫자로. 모르는 모양이면 null → 잔금을 짐작해서 쓰지 않음
+    function manOf(v) {
+      var m = /^(\d+(?:\.\d+)?)(만원|만|원)?$/.exec(String(v == null ? '' : v).replace(/[,\s]/g, '')); if (!m) return null;
+      var n = Number(m[1]); return m[2] === '원' || (!m[2] && n >= 100000) ? n / 10000 : n;
+    }
+    function manText(n) { return (Math.round(n * 10000) / 10000).toLocaleString('ko-KR', { maximumFractionDigits: 4 }) + '만원'; }
+    // "국민 123456-01-234567 홍길동" → 은행 / 계좌번호 / 예금주 (순서가 달라도 됨)
+    var BANK_RE = /^(KB국민|국민|IBK기업|기업|NH농협|농협|지역농협|단위농협|축협|신한|우리|KEB하나|하나|SC제일|제일|한국씨티|씨티|KDB산업|산업|수협|카카오뱅크|카카오|카뱅|케이뱅크|케이|토스뱅크|토스|새마을금고|새마을|신협|우체국|산림조합|저축은행|부산|대구|iM뱅크|아이엠뱅크|광주|전북|경남|제주|BNK부산|BNK경남)(은행|뱅크|중앙회)?$/i;
+    function splitAccount(v) {
+      var out = { bank: '', no: '', holder: '' }, t = String(v || '').replace(/(은행명?|계좌번호|계좌|예금주)\s*[:：]/g, ' ').trim(); if (!t) return out;
+      var m = t.match(/\d[\d\- ]{6,}\d/); if (!m) return Object.assign(out, { bad: true });
+      out.no = m[0].replace(/\s*-\s*/g, '-').trim();
+      var words = t.replace(m[0], ' ').split(/[\s,\/]+/).filter(Boolean);
+      var i = words.findIndex(function (w) { return BANK_RE.test(w); });
+      if (i < 0) i = words.findIndex(function (w) { return /(은행|뱅크|증권|금고)$/.test(w); });
+      if (i >= 0) out.bank = words.splice(i, 1)[0];
+      out.holder = words.join(' ');
+      return out;
+    }
+    function custName(r) { var s = r.spec || {}; return String(s.custName || r.name || '').trim() || splitAccount(s.account).holder; }
+    // 인도일 "금일" → 실제 날짜. 처음 복사한 날로 굳혀서, 다음 날 다시 복사해도 날짜가 밀리지 않게
+    function handoverDate(r) {
+      var s = r.spec || {}, h = String(s.handover || '').trim().replace(/입니다$/, ''), add = { '금일': 0, '오늘': 0, '당일': 0, '내일': 1, '명일': 1, '모레': 2 }[h];
+      if (add === undefined) return h;
+      if (s.handoverRaw === h && s.handoverDay) return s.handoverDay;
+      var d = new Date(); d.setDate(d.getDate() + add);
+      var day = pad(d.getMonth() + 1) + '/' + pad(d.getDate()) + ' (' + '일월화수목금토'[d.getDay()] + ')';
+      r.spec = Object.assign({}, s, { handoverRaw: h, handoverDay: day }); saveLead(r);
+      return day;
+    }
+    function contractForm(r) {
+      var day = handoverDate(r), s = specOf(r), ac = splitAccount(s.account), full = /완불/.test(s.payType || '');
+      var amt = manOf(s.amount), dep = manOf(s.deposit), rest = full ? '0원 (완불)' : amt != null && dep != null && dep <= amt ? manText(amt - dep) : '';
+      var vin = String(s.vin || '').replace(/\s/g, '').toUpperCase();
+      var money = function (v) { var n = manOf(v); return n == null ? String(v || '').trim() : manText(n); };
+      var rows = [['유입경로', formChannel(r)], ['담당자', meOf().name], ['차량번호', s.plate], ['차대번호', vin], ['차명', s.car], ['연식', s.year], ['키로수', s.km], ['색상', s.color], ['옵션', s.options], ['사고유무', s.accident], ['지역', s.region],
+        ['매입가', money(s.amount)], ['계약금', full ? '없음 (완불)' : money(s.deposit)], ['잔금', rest], ['고객이름', custName(r)], ['연락처', s.phone], ['은행', ac.bank], ['계좌번호', ac.no || (ac.bad ? String(s.account).trim() : '')], ['예금주', ac.holder], ['주소', s.address],
+        ['사업자유무', s.biz], ['압류저당', s.lien], ['인도일', day], ['메모', s.buyers]].map(function (x) { return [x[0], String(x[1] == null ? '' : x[1]).trim()]; });
+      var warn = [];
+      if (vin && vin.length !== 17) warn.push('차대번호가 ' + vin.length + '자리예요 (17자리여야 해요)');
+      if (!full && amt != null && dep != null && dep > amt) warn.push('계약금이 매입가보다 커요');
+      return { text: rows.map(function (x) { return x[0] + ': ' + x[1]; }).join('\n'), empty: rows.filter(function (x) { return !x[1] && x[0] !== '메모' && x[0] !== '옵션'; }).map(function (x) { return x[0]; }), warn: warn };
+    }
+    function ynHtml(r, k, label) {
+      var v = (r.spec && r.spec[k]) || '';
+      return '<div class="ldb-f"><label>' + label + '</label><div class="ldb-dests" style="margin:0">' + ['없음', '있음'].map(function (o) { return '<button type="button" class="ldb-dest" data-a="yn" data-yk="' + k + '" data-v="' + o + '" data-on="' + (v === o ? 1 : 0) + '">' + o + '</button>'; }).join('') + '</div></div>';
+    }
+
     // ---------- 화면 ----------
     var OPENS = { 'KS오픈': 1, '국민오픈': 1, 'H중고차오픈': 1 };
     function isOpen(r) { return r.source === 'open' || !!OPENS[r.channel]; }
@@ -9718,10 +9774,12 @@
         '<h4 style="margin-top:10px">② 메모</h4><div class="ldb-f"><textarea data-f="buyers" rows="6" placeholder="통화하면서 들은 내용, 바이어 견적 등 (앱에만 저장)">' + esc(s.buyers || '') + '</textarea></div>' +
         // 2026-11-02 사용자: 스펙 따면서 메모 적을 곳이 없어서 → ② 메모는 앱 전용, 오픈사이트 메모는 이 칸만
         takHtml(r, s, inp) +
-        (openSend[r.id] ? '<h4 style="margin-top:10px">③ 송금 요청 (매입하는 차만)</h4>' + SEND.map(function (f) { return inp(f, t[f[0]], PH[f[0]]); }).join('') : '') +
+        (openSend[r.id] ? '<h4 style="margin-top:10px">③ 송금 요청 (매입하는 차만)</h4>' + SEND.map(function (f) { return inp(f, t[f[0]], PH[f[0]]); }).join('') +
+          inp(['custName', '고객이름'], s.custName || r.name, '비우면 예금주 이름으로 들어가요') + ynHtml(r, 'biz', '사업자') + ynHtml(r, 'lien', '압류저당') : '') +
         '</div>' +
         '</div><div class="ldb-acts">' +
         '<button type="button" class="btn-accent" data-a="spec">📋 스펙 복사</button>' +
+        '<button type="button" class="btn-accent" data-a="form" style="background:#4338ca;border-color:#4338ca">📋 계약 양식 복사</button>' +
         '<button type="button" class="btn-accent" data-a="scrap" style="background:#475569;border-color:#475569">🚗 폐차견적 복사</button>' +
         '<button type="button" class="btn-ghost" data-a="sendToggle" style="border-color:#c2410c;color:#c2410c">' + (openSend[r.id] ? '💸 송금 요청 접기 ▴' : '💸 송금 요청 쓰기 ▾') + '</button>' +
         (openSend[r.id] ? '<button type="button" class="btn-accent" data-a="send1" style="background:#c2410c;border-color:#c2410c">💸 송금요청 ①</button><button type="button" class="btn-accent" data-a="send2" style="background:#9a3412;border-color:#9a3412">💸 송금요청 ②</button>' : '') +
@@ -9825,6 +9883,16 @@
           r.contractDone = true; saveLead(r, true); render();
           if (window.__celebrateContract) { var ym2 = dayKey().slice(0, 7); window.__celebrateContract(leads.filter(function (x) { return x.contractDone && String(x.date).slice(0, 7) === ym2; }).length); }
         }
+      }
+      else if (act === 'form') {
+        var cf = contractForm(r), note = cf.warn.concat(cf.empty.length ? ['빈칸: ' + cf.empty.join(', ')] : []);
+        copy(cf.text, '계약 양식 복사됨' + (note.length ? ' · ' + note.join(' · ') : ''), note.length ? 6000 : 0);
+        if (note.length && !openSend[r.id]) { openSend[r.id] = true; render(); }
+      }
+      else if (act === 'yn') {
+        var yk = a.getAttribute('data-yk'), yv = a.getAttribute('data-v'), yo = {}; yo[yk] = r.spec[yk] === yv ? '' : yv;
+        r.spec = Object.assign({}, r.spec, yo); saveLead(r);
+        item.querySelectorAll('[data-a="yn"][data-yk="' + yk + '"]').forEach(function (b) { b.setAttribute('data-on', b.getAttribute('data-v') === yo[yk] ? '1' : '0'); });
       }
       else if (act === 'tak') copy(takText(r), '탁송 양식 복사됨');
       else if (act === 'pickCh') {
