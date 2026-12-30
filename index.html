@@ -830,7 +830,8 @@
   .ldb-kstag { font-size: 12px; padding: 3px 8px; border-radius: 999px; background: #ede9fe; color: #6d28d9; white-space: nowrap; }
   .ldb-note { grid-column: 4; min-width: 130px; width: 100%; box-sizing: border-box; padding: 4px 7px; border: 1.5px solid var(--border); border-radius: 6px; font: inherit; font-size: 12.5px; resize: none; overflow: hidden; min-height: 26px; background: var(--surface); color: var(--ink); }
   .ldb-del { grid-column: 4; grid-row: 1; justify-self: end; font-size: 11.5px; padding: 3px 8px; color: #c8391f; border-color: #fdecea; background: #fdecea; }
-  .ldb-specbtn { font-size: 11px; padding: 2px 8px; border-radius: 999px; margin-left: 6px; vertical-align: middle; }
+  .ldb-specbtn { font-size: 11px; padding: 2px 8px; border-radius: 999px; margin-left: 6px; vertical-align: middle; white-space: nowrap; }
+  .ldb-speccopy { color: var(--accent-strong); border-color: var(--accent); margin-left: 4px; }
   .ldb-spec { grid-column: 1 / -1; background: #fbfcff; border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-top: 4px; }
   .ldb-spec-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .ldb-spec h4 { margin: 0 0 6px; font-size: 12.5px; color: var(--accent-strong); }
@@ -927,7 +928,7 @@
   window.askConfirm = function (m) { return show(m, true); };
 })();
 </script>
-<meta name="app-build" content="20261222175113">
+<meta name="app-build" content="20261230180443">
 <script>
 // 2026-10-22: 휴대폰 웹앱은 백그라운드에 살아 있어서 다시 열어도 예전 화면을 그대로 보여줌
 // → 화면에 돌아올 때·10분마다 서버의 index.html 버전(app-build)을 확인하고, 바뀌었으면 위쪽에 "업데이트" 띠를 띄움.
@@ -9812,6 +9813,8 @@
         '<span class="ldb-phone" data-copy="' + esc(r.phone) + '">' + esc(r.phone || '-') + (dupCount > 1 ? '<span class="ldb-dup">🔁중복</span>' : '') + '</span>' +
         '<span class="ldb-car">' + (r.car ? '<b>' + esc(r.car) + '</b>' : '<i style="color:var(--ink-muted)">차종 미확인</i>') +
           '<button type="button" class="btn-ghost ldb-specbtn" data-a="toggleSpec">' + (r.spec ? '📝 스펙 작성중' : '📝 스펙') + (openSpec[r.id] ? ' ▴' : ' ▾') + '</button>' +
+          // 2026-12-30 사용자: 접어 둔 채로 스펙 복사 (스펙을 적은 문의에만, 펼친 화면의 📋 스펙 복사와 같은 동작)
+          (hasSpec(r) ? '<button type="button" class="btn-ghost ldb-specbtn ldb-speccopy" data-a="spec" title="스펙 양식 복사">📋 스펙 복사</button>' : '') +
           (r.memo ? '<small>' + esc(r.memo) + '</small>' : '') + '</span>' +
         '<button type="button" class="btn-ghost ldb-del" data-a="del">삭제</button>' +
         '<div class="ldb-st">' + st('done', '통완', r.status === 'done') + st('absent', '부재', r.status === 'absent') + st('contract', '계약완료', r.contractDone) + st('callback', '재통예정', r.status === 'callback') + st('prospect', '가망', r.isProspect) + st('bad', '불량', r.isBad) + st('bet', '배팅', betOn(r)) + ksHtml(r) + '</div>' +
